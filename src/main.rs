@@ -1,9 +1,11 @@
 use macroquad::prelude::*;
 mod boid;
 mod constants;
+mod params;
 
 use boid::Boid;
 use constants::*;
+use params::Params;
 
 fn window_conf() -> Conf {
     Conf {
@@ -67,23 +69,46 @@ async fn main() {
     let mut boids = init_boids();
     let mut boids_prior: Vec<Boid> = vec![];
 
+    let mut params = Params::default();
+
     let mut sim_time = 0.0;
+    // Number of sim steps run per frame: 1 is real time, 2 is double speed, and so on.
+    let mut time_scale: u32 = 1;
 
     loop {
-        let dt = get_frame_time();
-        sim_time += dt;
+        // Cap the step so a long gap between frames (e.g. the window sitting in the
+        // background) pauses the sim instead of flinging every boid across the world.
+        let dt = get_frame_time().min(MAX_DT);
+
+        if is_key_pressed(KeyCode::R) {
+            boids = init_boids();
+        }
+        if is_key_pressed(KeyCode::LeftBracket) {
+            time_scale = (time_scale - 1).max(1);
+        }
+        if is_key_pressed(KeyCode::RightBracket) {
+            time_scale = (time_scale + 1).min(MAX_TIME_SCALE);
+        }
 
         set_camera(&camera);
 
         draw_world();
 
-        boids_prior.clone_from(&boids);
-        for boid in &mut boids {
-            boid.update(&boids_prior, dt);
+        // Speed up by running more steps per frame rather than taking bigger steps, so the
+        // sim behaves the same at every speed.
+        for _ in 0..time_scale {
+            boids_prior.clone_from(&boids);
+            for boid in &mut boids {
+                boid.update(&boids_prior, &params, dt);
+            }
+            sim_time += dt;
+        }
+        for boid in &boids {
             boid.draw();
         }
 
         set_default_camera();
+        params.ui(time_scale);
 
         next_frame().await;
     }

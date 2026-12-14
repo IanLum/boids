@@ -2,6 +2,12 @@
 pub const NUM_BOIDS: usize = 300;
 pub const INIT_SPEED: f32 = 5.0;
 
+// ==== SIMULATION PARAMS ====
+// Longest time a single frame is allowed to advance the simulation, in seconds
+pub const MAX_DT: f32 = 1.0 / 30.0;
+// Fastest playback speed, as a multiple of real time
+pub const MAX_TIME_SCALE: u32 = 4;
+
 //
 pub const MIN_SPEED: f32 = 8.0;
 pub const MAX_SPEED: f32 = 16.0;

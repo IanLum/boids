@@ -1,4 +1,5 @@
 use crate::constants::*;
+use crate::params::Params;
 use macroquad::prelude::*;
 #[derive(Clone)]
 pub struct Boid {
@@ -18,15 +19,15 @@ impl Boid {
         }
     }
 
-    pub fn update(&mut self, boids: &[Boid], dt: f32) {
-        let cohesion = self.cohesion(&boids) * dt;
-        let seperation = self.seperation(&boids) * dt;
-        let alignment = self.alignment(&boids) * dt;
+    pub fn update(&mut self, boids: &[Boid], params: &Params, dt: f32) {
+        let cohesion = self.cohesion(boids, params) * dt;
+        let seperation = self.seperation(boids, params) * dt;
+        let alignment = self.alignment(boids, params) * dt;
 
         self.velocity += cohesion;
         self.velocity += seperation;
         self.velocity += alignment;
-        self.velocity += self.avoid_borders() * dt;
+        self.velocity += self.avoid_borders(params) * dt;
         self.clamp_speed();
 
         // println!(
@@ -84,7 +85,7 @@ impl Boid {
         self.position.distance_squared(other.position) < 1e-6
     }
 
-    fn cohesion(&self, boids: &[Boid]) -> Vec3 {
+    fn cohesion(&self, boids: &[Boid], params: &Params) -> Vec3 {
         let mut center = Vec3::ZERO;
         let mut num_neighbors = 0;
 
@@ -92,7 +93,7 @@ impl Boid {
             if self.is_self(other) {
                 continue;
             }
-            if (other.position - self.position).length_squared() < ATTRACTION_RANGE.powi(2) {
+            if (other.position - self.position).length_squared() < params.attraction_range.powi(2) {
                 center += other.position;
                 num_neighbors += 1;
             }
@@ -100,13 +101,13 @@ impl Boid {
 
         if num_neighbors > 0 {
             center /= num_neighbors as f32;
-            return (center - self.position) * COHESION_FORCE;
+            return (center - self.position) * params.cohesion_force;
         }
 
         return Vec3::ZERO;
     }
 
-    fn seperation(&self, boids: &[Boid]) -> Vec3 {
+    fn seperation(&self, boids: &[Boid], params: &Params) -> Vec3 {
         let mut force = Vec3::ZERO;
 
         for other in boids {
@@ -117,14 +118,14 @@ impl Boid {
             let diff = self.position - other.position;
             let dist_sq = diff.length_squared();
 
-            if dist_sq < SEPERATION_RANGE.powi(2) && dist_sq > 0.0001 {
+            if dist_sq < params.seperation_range.powi(2) && dist_sq > 0.0001 {
                 force += diff / dist_sq; // inverse-square: stronger when closer
             }
         }
-        force * SEPERATION_FORCE
+        force * params.seperation_force
     }
 
-    fn alignment(&self, boids: &[Boid]) -> Vec3 {
+    fn alignment(&self, boids: &[Boid], params: &Params) -> Vec3 {
         let mut avg_velocity = Vec3::ZERO;
         let mut num_neighbors = 0;
 
@@ -132,35 +133,35 @@ impl Boid {
             if self.is_self(other) {
                 continue;
             }
-            if (self.position - other.position).length_squared() < ATTRACTION_RANGE.powi(2) {
+            if (self.position - other.position).length_squared() < params.attraction_range.powi(2) {
                 avg_velocity += other.velocity;
                 num_neighbors += 1;
             }
         }
         if num_neighbors > 0 {
             avg_velocity /= num_neighbors as f32;
-            return (avg_velocity - self.velocity) * ALIGNMENT_FORCE;
+            return (avg_velocity - self.velocity) * params.alignment_force;
         }
 
         return Vec3::ZERO;
     }
 
-    fn avoid_borders(&self) -> Vec3 {
+    fn avoid_borders(&self, params: &Params) -> Vec3 {
         let mut force = Vec3::ZERO;
         if self.position.x < -BOUNDS_X * 0.5 {
-            force.x += BORDER_FORCE;
+            force.x += params.border_force;
         } else if self.position.x > BOUNDS_X * 0.5 {
-            force.x -= BORDER_FORCE;
+            force.x -= params.border_force;
         }
         if self.position.y < -BOUNDS_Y * 0.5 {
-            force.y += BORDER_FORCE;
+            force.y += params.border_force;
         } else if self.position.y > BOUNDS_Y * 0.5 {
-            force.y -= BORDER_FORCE;
+            force.y -= params.border_force;
         }
         if self.position.z < -BOUNDS_Z * 0.5 {
-            force.z += BORDER_FORCE;
+            force.z += params.border_force;
         } else if self.position.z > BOUNDS_Z * 0.5 {
-            force.z -= BORDER_FORCE;
+            force.z -= params.border_force;
         }
         return force;
     }
