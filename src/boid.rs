@@ -43,32 +43,14 @@ impl Boid {
     pub fn draw(&self) {
         let (local_forward, local_right, local_up) = self.local_coordinates();
 
-        let tip = self.position + local_forward * BOID_LENGTH * 0.5 * self.size;
-        let left = self.position
-            + (-local_forward * BOID_LENGTH * 0.5 - local_right * BOID_WIDTH * 0.5) * self.size;
-        let right: Vec3 = self.position
-            + (-local_forward * BOID_LENGTH * 0.5 + local_right * BOID_WIDTH * 0.5) * self.size;
-        let up: Vec3 = self.position
-            + (-local_forward * BOID_LENGTH * 0.5 + local_up * BOID_HEIGHT * 0.5) * self.size;
-        let down: Vec3 = self.position
-            + (-local_forward * BOID_LENGTH * 0.5 - local_up * BOID_HEIGHT * 0.5) * self.size;
-
-        let boid_mesh = Mesh {
-            vertices: vec![
-                Vertex::new2(tip, vec2(0.0, 0.0), self.color),
-                Vertex::new2(up, vec2(0.5, 1.0), self.color),
-                Vertex::new2(left, vec2(1.0, 0.0), self.color),
-                Vertex::new2(down, vec2(0.5, 1.0), self.color),
-                Vertex::new2(right, vec2(0.5, 1.0), self.color),
-            ],
-            indices: vec![
-                0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1, // sides
-                1, 3, 2, 1, 4, 3, // base
-            ],
-            texture: None,
-        };
-
-        draw_mesh(&boid_mesh);
+        draw_wedge(
+            self.position,
+            local_forward,
+            local_right,
+            local_up,
+            self.size,
+            self.color,
+        );
     }
 
     fn clamp_speed(&mut self) {
@@ -189,4 +171,46 @@ impl Boid {
 
         (local_forward, local_right, local_up)
     }
+}
+
+/// Draws the wedge-shaped bird mesh at `position`, oriented by the given local axes.
+///
+/// Each face is flat shaded against the sun so the shape reads in 3D.
+pub fn draw_wedge(position: Vec3, forward: Vec3, right: Vec3, up: Vec3, size: f32, color: Color) {
+    let back = -forward * BOID_LENGTH * 0.5;
+    let tip = position + forward * BOID_LENGTH * 0.5 * size;
+    let left = position + (back - right * BOID_WIDTH * 0.5) * size;
+    let right = position + (back + right * BOID_WIDTH * 0.5) * size;
+    let top = position + (back + up * BOID_HEIGHT * 0.5) * size;
+    let bottom = position + (back - up * BOID_HEIGHT * 0.5) * size;
+
+    let faces = [
+        [tip, top, left],
+        [tip, left, bottom],
+        [tip, bottom, right],
+        [tip, right, top],
+        [top, bottom, left],
+        [top, right, bottom],
+    ];
+
+    let sun = SUN_DIRECTION.normalize();
+    let mut vertices = Vec::with_capacity(faces.len() * 3);
+    for [a, b, c] in faces {
+        // Point the normal away from the middle of the mesh, whatever the winding.
+        let mut normal = (b - a).cross(c - a).normalize_or_zero();
+        if normal.dot((a + b + c) / 3.0 - position) < 0.0 {
+            normal = -normal;
+        }
+        let light = AMBIENT_LIGHT + (1.0 - AMBIENT_LIGHT) * normal.dot(sun).max(0.0);
+        let shaded = Color::new(color.r * light, color.g * light, color.b * light, color.a);
+        for corner in [a, b, c] {
+            vertices.push(Vertex::new2(corner, Vec2::ZERO, shaded));
+        }
+    }
+
+    draw_mesh(&Mesh {
+        indices: (0..vertices.len() as u16).collect(),
+        vertices,
+        texture: None,
+    });
 }

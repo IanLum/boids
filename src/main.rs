@@ -1,9 +1,21 @@
 use macroquad::prelude::*;
+// The flock simulation isn't in the sky yet; it comes back once the player can lead it.
+#[allow(dead_code)]
 mod boid;
+mod chase_camera;
+#[allow(dead_code)]
 mod constants;
+mod player;
+mod terrain;
 
-use boid::Boid;
+use chase_camera::ChaseCamera;
 use constants::*;
+use player::Player;
+use terrain::Terrain;
+
+// Longest time a single frame is allowed to advance the game, in seconds. Without it, a long
+// gap between frames (e.g. the window sitting in the background) would fling the player away.
+const MAX_DT: f32 = 1.0 / 30.0;
 
 fn window_conf() -> Conf {
     Conf {
@@ -14,76 +26,38 @@ fn window_conf() -> Conf {
     }
 }
 
-fn init_boids() -> Vec<Boid> {
-    (0..NUM_BOIDS)
-        .map(|_| {
-            Boid::new(
-                vec3(
-                    rand::gen_range(-BOUNDS_X * 0.5, BOUNDS_X * 0.5),
-                    rand::gen_range(-BOUNDS_Y * 0.5, BOUNDS_Y * 0.5),
-                    rand::gen_range(-BOUNDS_Z * 0.5, BOUNDS_Z * 0.5),
-                ),
-                vec3(
-                    rand::gen_range(-1.0, 1.0),
-                    rand::gen_range(-1.0, 1.0),
-                    rand::gen_range(-1.0, 1.0),
-                )
-                .normalize()
-                    * INIT_SPEED,
-                BOID_SIZE,
-                SKYBLUE,
-            )
-        })
-        .collect()
-}
-
-fn draw_world() {
-    clear_background(Color::from_rgba(16, 24, 32, 255));
-    // draw_grid_ex(
-    //     40,
-    //     1.0,
-    //     GRAY,
-    //     DARKGRAY,
-    //     vec3(0.0, -BOUNDS_Y * 0.5, 0.0),
-    //     Quat::IDENTITY,
-    // );
-    // // Visual reference center.
-    // draw_cube_wires(
-    //     vec3(0.0, 0.0, 0.0),
-    //     vec3(BOUNDS_X, BOUNDS_Y, BOUNDS_Z),
-    //     LIGHTGRAY,
-    // );
-}
-
 #[macroquad::main(window_conf)]
 async fn main() {
-    let camera = Camera3D {
-        position: vec3(30.0, -8.0, 0.0),
-        target: vec3(0.0, 0.0, 0.0),
-        up: vec3(0.0, 1.0, 0.0),
-        ..Default::default()
-    };
-
-    let mut boids = init_boids();
-    let mut boids_prior: Vec<Boid> = vec![];
-
-    let mut sim_time = 0.0;
+    let mut terrain = Terrain::new();
+    let mut player = Player::new();
+    let mut chase_camera = ChaseCamera::new(&player);
 
     loop {
-        let dt = get_frame_time();
-        sim_time += dt;
+        let dt = get_frame_time().min(MAX_DT);
 
-        set_camera(&camera);
-
-        draw_world();
-
-        boids_prior.clone_from(&boids);
-        for boid in &mut boids {
-            boid.update(&boids_prior, dt);
-            boid.draw();
+        if is_key_pressed(KeyCode::R) {
+            player = Player::new();
+            chase_camera = ChaseCamera::new(&player);
         }
 
+        player.update(dt);
+        chase_camera.update(&player, dt);
+        terrain.update(player.position);
+
+        let camera = chase_camera.camera(&player);
+        clear_background(SKY_COLOR);
+        set_camera(&camera);
+        terrain.draw(&camera);
+        player.draw();
+
         set_default_camera();
+        draw_text(
+            "W/S pitch   A/D roll   R reset",
+            16.0,
+            28.0,
+            24.0,
+            Color::new(0.1, 0.2, 0.3, 0.8),
+        );
 
         next_frame().await;
     }
