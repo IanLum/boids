@@ -7,11 +7,13 @@ mod chase_camera;
 mod constants;
 mod player;
 mod terrain;
+mod tuning;
 
 use chase_camera::ChaseCamera;
 use constants::*;
 use player::Player;
 use terrain::Terrain;
+use tuning::{Tuning, TuningPanel};
 
 // Longest time a single frame is allowed to advance the game, in seconds. Without it, a long
 // gap between frames (e.g. the window sitting in the background) would fling the player away.
@@ -30,18 +32,25 @@ fn window_conf() -> Conf {
 async fn main() {
     let mut terrain = Terrain::new();
     let mut player = Player::new();
-    let mut chase_camera = ChaseCamera::new(&player);
+    let mut tuning = Tuning::defaults();
+    let mut tuning_panel = TuningPanel::default();
+    let mut chase_camera = ChaseCamera::new(&player, &tuning.camera_limits());
 
     loop {
         let dt = get_frame_time().min(MAX_DT);
 
         if is_key_pressed(KeyCode::R) {
             player = Player::new();
-            chase_camera = ChaseCamera::new(&player);
+            chase_camera = ChaseCamera::new(&player, &tuning.camera_limits());
         }
 
-        player.update(dt);
-        chase_camera.update(&player, dt);
+        player.update(dt, tuning.level_rate, tuning.max_roll_degrees.to_radians());
+        chase_camera.update(
+            &player,
+            dt,
+            tuning.camera_stiffness,
+            &tuning.camera_limits(),
+        );
         terrain.update(player.position);
 
         let camera = chase_camera.camera(&player);
@@ -51,13 +60,7 @@ async fn main() {
         player.draw();
 
         set_default_camera();
-        draw_text(
-            "W/S pitch   A/D roll   R reset",
-            16.0,
-            28.0,
-            24.0,
-            Color::new(0.1, 0.2, 0.3, 0.8),
-        );
+        tuning_panel.ui(&mut tuning);
 
         next_frame().await;
     }

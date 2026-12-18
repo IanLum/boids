@@ -6,8 +6,8 @@ use std::collections::HashMap;
 const CHUNK_SIZE: f32 = TERRAIN_CELL_SIZE * TERRAIN_CHUNK_CELLS as f32;
 const VIEW_DISTANCE: f32 = CHUNK_SIZE * TERRAIN_VIEW_CHUNKS as f32;
 
-const LOW_COLOR: Vec3 = Vec3::new(0.24, 0.50, 0.30);
-const HIGH_COLOR: Vec3 = Vec3::new(0.66, 0.76, 0.38);
+const LOW_COLOR: Vec3 = Vec3::new(0.30, 0.30, 0.30);
+const HIGH_COLOR: Vec3 = Vec3::new(0.66, 0.66, 0.66);
 
 // Same as macroquad's default shader, plus fading into the sky colour with distance so the
 // edge of the generated ground is never visible.

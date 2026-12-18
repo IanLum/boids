@@ -36,13 +36,23 @@ impl Player {
         self.forward().cross(self.up())
     }
 
-    pub fn update(&mut self, dt: f32) {
+    /// `level_rate` is how quickly the bird returns to level flight while no keys are held.
+    /// `max_roll` is the furthest it may bank either way, in radians.
+    pub fn update(&mut self, dt: f32, level_rate: f32, max_roll: f32) {
         // D rolls right, A rolls left. S pulls the nose up, W pushes it down.
         let roll_input = key_axis(KeyCode::D, KeyCode::A);
         let pitch_input = key_axis(KeyCode::S, KeyCode::W);
 
         let ease = 1.0 - (-CONTROL_RESPONSE * dt).exp();
-        self.roll_rate += (roll_input * ROLL_RATE - self.roll_rate) * ease;
+        // Rolling further over slows to a stop as the bank nears its limit; rolling back is
+        // always at full rate.
+        let bank = self.bank().unwrap_or(0.0);
+        let room = if roll_input * bank > 0.0 {
+            ((max_roll - bank.abs()) / ROLL_LIMIT_SOFTNESS).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        self.roll_rate += (roll_input * ROLL_RATE * room - self.roll_rate) * ease;
         self.pitch_rate += (pitch_input * PITCH_RATE - self.pitch_rate) * ease;
 
         // The lower a wing dips, the faster the bird turns towards it.
@@ -52,9 +62,56 @@ impl Player {
         let roll = Quat::from_axis_angle(self.forward(), self.roll_rate * dt);
         let pitch = Quat::from_axis_angle(self.right(), self.pitch_rate * dt);
         self.orientation = (turn * roll * pitch * self.orientation).normalize();
+        self.limit_roll(max_roll, dt);
+
+        if roll_input == 0.0 && pitch_input == 0.0 {
+            self.level_out(level_rate * dt);
+        }
 
         self.position += self.forward() * FLIGHT_SPEED * dt;
         self.skim_ground();
+    }
+
+    /// How far the bird is banked from wings-level, in radians; positive is right wing down
+    /// and half a turn is upside down. `None` when flying straight up or down, where there is
+    /// no level to measure from.
+    fn bank(&self) -> Option<f32> {
+        let forward = self.forward();
+        let level_right = forward.cross(Vec3::Y).try_normalize()?;
+        let level_up = level_right.cross(forward);
+        let up = self.up();
+        Some(up.dot(level_right).atan2(up.dot(level_up)))
+    }
+
+    /// Rolls the bird back to `max_roll` if it is banked further than that. Pitching while
+    /// banked, or coming over the top of a loop upside down, can leave it past the limit, so
+    /// this rolls back at the normal roll rate instead of snapping.
+    fn limit_roll(&mut self, max_roll: f32, dt: f32) {
+        let Some(bank) = self.bank() else {
+            return;
+        };
+        let excess = bank.abs() - max_roll;
+        if excess <= 0.0 {
+            return;
+        }
+        if self.roll_rate * bank > 0.0 {
+            self.roll_rate = 0.0;
+        }
+        let correction = -bank.signum() * excess.min(ROLL_RATE * dt);
+        self.orientation =
+            (Quat::from_axis_angle(self.forward(), correction) * self.orientation).normalize();
+    }
+
+    /// Eases the bird towards flying flat (wings level, nose on the horizon) on its current
+    /// heading. `amount` is the rate times the frame time.
+    fn level_out(&mut self, amount: f32) {
+        let forward = self.forward();
+        let heading = forward.x.atan2(forward.z);
+        let level = Quat::from_rotation_y(heading);
+        self.orientation = self
+            .orientation
+            .slerp(level, 1.0 - (-amount).exp())
+            .normalize();
     }
 
     /// Keeps the bird above the ground, deflecting its heading off the slope if it flew into it.
