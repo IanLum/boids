@@ -1,29 +1,42 @@
 use macroquad::prelude::*;
 
-// ==== INITIALIZATION PARAMS ====
+// ==== FLOCK ====
+// The flock shares the sky with the player, so its speeds and distances are sized to match
+// the player's bird and flight speed. The forces and ranges below are the starting values of
+// the in-game sliders.
 pub const NUM_BOIDS: usize = 300;
-pub const INIT_SPEED: f32 = 5.0;
-
-//
-pub const MIN_SPEED: f32 = 8.0;
-pub const MAX_SPEED: f32 = 16.0;
-pub const ATTRACTION_RANGE: f32 = 6.0;
+pub const INIT_SPEED: f32 = FLIGHT_SPEED;
+pub const MIN_SPEED: f32 = 22.0;
+pub const MAX_SPEED: f32 = 38.0;
+pub const ATTRACTION_RANGE: f32 = 15.0;
 pub const SEPERATION_RANGE: f32 = ATTRACTION_RANGE / 4.0;
 
 // ==== FORCE PARAMS ====
-pub const BORDER_FORCE: f32 = 16.0;
+pub const BORDER_FORCE: f32 = 40.0;
 pub const COHESION_FORCE: f32 = 0.8;
-pub const SEPERATION_FORCE: f32 = 0.7;
+pub const SEPERATION_FORCE: f32 = 4.5;
 pub const ALIGNMENT_FORCE: f32 = 0.4;
 
-// ==== SIMULATION BOUNDS ====
-// Defines an X by Y by Z box centered at the world origin
-pub const BOUNDS_X: f32 = 36.0;
-pub const BOUNDS_Y: f32 = 20.0;
-pub const BOUNDS_Z: f32 = BOUNDS_X;
+// ==== PLAYER AS A BOID ====
+// The same rules again, applied to the player alone. Alignment is the strong one: boids near
+// the player turn to fly the way the player is flying.
+pub const PLAYER_COHESION_FORCE: f32 = 0.4;
+pub const PLAYER_SEPERATION_FORCE: f32 = 9.0;
+pub const PLAYER_ALIGNMENT_FORCE: f32 = 2.0;
+pub const PLAYER_ATTRACTION_RANGE: f32 = 40.0;
+pub const PLAYER_SEPERATION_RANGE: f32 = 6.0;
 
-// ==== BOID MESH SIZE ====
-pub const BOID_SIZE: f32 = 0.5;
+// ==== FLYING AREA ====
+// The flock is kept inside an X by Y by Z box that follows the player across the world
+pub const BOUNDS_X: f32 = 160.0;
+pub const BOUNDS_Y: f32 = 50.0;
+pub const BOUNDS_Z: f32 = BOUNDS_X;
+// Height of the bottom of that box above the ground
+pub const FLOCK_MIN_ALTITUDE: f32 = 6.0;
+
+// ==== BOID MESH ====
+pub const BOID_SIZE: f32 = PLAYER_SIZE;
+pub const BOID_COLOR: Color = Color::new(0.14, 0.14, 0.14, 1.0);
 pub const BOID_LENGTH: f32 = 1.0;
 pub const BOID_WIDTH: f32 = 0.8;
 pub const BOID_HEIGHT: f32 = 0.3;

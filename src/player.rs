@@ -28,6 +28,10 @@ impl Player {
         self.orientation * Vec3::Z
     }
 
+    pub fn velocity(&self) -> Vec3 {
+        self.forward() * FLIGHT_SPEED
+    }
+
     pub fn up(&self) -> Vec3 {
         self.orientation * Vec3::Y
     }

@@ -1,5 +1,14 @@
 use crate::constants::*;
+use crate::flock::FlockParams;
+use crate::terrain::Terrain;
 use macroquad::prelude::*;
+
+/// The player's bird as the flock sees it: a boid they all pay special attention to.
+pub struct Leader {
+    pub position: Vec3,
+    pub velocity: Vec3,
+}
+
 #[derive(Clone)]
 pub struct Boid {
     position: Vec3,
@@ -18,15 +27,16 @@ impl Boid {
         }
     }
 
-    pub fn update(&mut self, boids: &[Boid], dt: f32) {
-        let cohesion = self.cohesion(&boids) * dt;
-        let seperation = self.seperation(&boids) * dt;
-        let alignment = self.alignment(&boids) * dt;
+    pub fn update(&mut self, boids: &[Boid], leader: &Leader, params: &FlockParams, dt: f32) {
+        let cohesion = self.cohesion(boids, params) * dt;
+        let seperation = self.seperation(boids, params) * dt;
+        let alignment = self.alignment(boids, params) * dt;
 
         self.velocity += cohesion;
         self.velocity += seperation;
         self.velocity += alignment;
-        self.velocity += self.avoid_borders() * dt;
+        self.velocity += self.follow_leader(leader, params) * dt;
+        self.velocity += self.avoid_borders(leader.position, params) * dt;
         self.clamp_speed();
 
         // println!(
@@ -38,6 +48,37 @@ impl Boid {
         // );
 
         self.position += self.velocity * dt;
+        self.skim_ground();
+    }
+
+    /// Keeps the boid above the ground, turning a descent into a climb if it touched down.
+    fn skim_ground(&mut self) {
+        let floor = Terrain::height(self.position.x, self.position.z) + GROUND_CLEARANCE;
+        if self.position.y < floor {
+            self.position.y = floor;
+            self.velocity.y = self.velocity.y.abs();
+        }
+    }
+
+    /// The three flocking rules again, with the player as the only neighbour and its own
+    /// strengths and ranges.
+    fn follow_leader(&self, leader: &Leader, params: &FlockParams) -> Vec3 {
+        let to_leader = leader.position - self.position;
+        let dist_sq = to_leader.length_squared();
+        let mut force = Vec3::ZERO;
+
+        if dist_sq < params.player_attraction_range.powi(2) {
+            // cohesion: head towards the player
+            force += to_leader * params.player_cohesion_force;
+            // alignment: match the player's velocity
+            force += (leader.velocity - self.velocity) * params.player_alignment_force;
+        }
+        if dist_sq < params.player_seperation_range.powi(2) && dist_sq > 0.0001 {
+            // seperation: inverse-square push away, as between boids
+            force -= to_leader / dist_sq * params.player_seperation_force;
+        }
+
+        force
     }
 
     pub fn draw(&self) {
@@ -66,7 +107,7 @@ impl Boid {
         self.position.distance_squared(other.position) < 1e-6
     }
 
-    fn cohesion(&self, boids: &[Boid]) -> Vec3 {
+    fn cohesion(&self, boids: &[Boid], params: &FlockParams) -> Vec3 {
         let mut center = Vec3::ZERO;
         let mut num_neighbors = 0;
 
@@ -74,7 +115,7 @@ impl Boid {
             if self.is_self(other) {
                 continue;
             }
-            if (other.position - self.position).length_squared() < ATTRACTION_RANGE.powi(2) {
+            if (other.position - self.position).length_squared() < params.attraction_range.powi(2) {
                 center += other.position;
                 num_neighbors += 1;
             }
@@ -82,13 +123,13 @@ impl Boid {
 
         if num_neighbors > 0 {
             center /= num_neighbors as f32;
-            return (center - self.position) * COHESION_FORCE;
+            return (center - self.position) * params.cohesion_force;
         }
 
         return Vec3::ZERO;
     }
 
-    fn seperation(&self, boids: &[Boid]) -> Vec3 {
+    fn seperation(&self, boids: &[Boid], params: &FlockParams) -> Vec3 {
         let mut force = Vec3::ZERO;
 
         for other in boids {
@@ -99,14 +140,14 @@ impl Boid {
             let diff = self.position - other.position;
             let dist_sq = diff.length_squared();
 
-            if dist_sq < SEPERATION_RANGE.powi(2) && dist_sq > 0.0001 {
+            if dist_sq < params.seperation_range.powi(2) && dist_sq > 0.0001 {
                 force += diff / dist_sq; // inverse-square: stronger when closer
             }
         }
-        force * SEPERATION_FORCE
+        force * params.seperation_force
     }
 
-    fn alignment(&self, boids: &[Boid]) -> Vec3 {
+    fn alignment(&self, boids: &[Boid], params: &FlockParams) -> Vec3 {
         let mut avg_velocity = Vec3::ZERO;
         let mut num_neighbors = 0;
 
@@ -114,37 +155,40 @@ impl Boid {
             if self.is_self(other) {
                 continue;
             }
-            if (self.position - other.position).length_squared() < ATTRACTION_RANGE.powi(2) {
+            if (self.position - other.position).length_squared() < params.attraction_range.powi(2) {
                 avg_velocity += other.velocity;
                 num_neighbors += 1;
             }
         }
         if num_neighbors > 0 {
             avg_velocity /= num_neighbors as f32;
-            return (avg_velocity - self.velocity) * ALIGNMENT_FORCE;
+            return (avg_velocity - self.velocity) * params.alignment_force;
         }
 
         return Vec3::ZERO;
     }
 
-    fn avoid_borders(&self) -> Vec3 {
+    /// Pushes the boid back towards the flying area: a box that follows `center` across the
+    /// world, sitting on top of the ground wherever the boid is.
+    fn avoid_borders(&self, center: Vec3, params: &FlockParams) -> Vec3 {
         let mut force = Vec3::ZERO;
-        if self.position.x < -BOUNDS_X * 0.5 {
-            force.x += BORDER_FORCE;
-        } else if self.position.x > BOUNDS_X * 0.5 {
-            force.x -= BORDER_FORCE;
+        if self.position.x < center.x - BOUNDS_X * 0.5 {
+            force.x += params.border_force;
+        } else if self.position.x > center.x + BOUNDS_X * 0.5 {
+            force.x -= params.border_force;
         }
-        if self.position.y < -BOUNDS_Y * 0.5 {
-            force.y += BORDER_FORCE;
-        } else if self.position.y > BOUNDS_Y * 0.5 {
-            force.y -= BORDER_FORCE;
+        let floor = Terrain::height(self.position.x, self.position.z) + FLOCK_MIN_ALTITUDE;
+        if self.position.y < floor {
+            force.y += params.border_force;
+        } else if self.position.y > floor + BOUNDS_Y {
+            force.y -= params.border_force;
         }
-        if self.position.z < -BOUNDS_Z * 0.5 {
-            force.z += BORDER_FORCE;
-        } else if self.position.z > BOUNDS_Z * 0.5 {
-            force.z -= BORDER_FORCE;
+        if self.position.z < center.z - BOUNDS_Z * 0.5 {
+            force.z += params.border_force;
+        } else if self.position.z > center.z + BOUNDS_Z * 0.5 {
+            force.z -= params.border_force;
         }
-        return force;
+        force
     }
 
     fn local_coordinates(&self) -> (Vec3, Vec3, Vec3) {
