@@ -60,7 +60,8 @@ impl ChaseCamera {
         self.roll += capped((roll - self.roll) * catch_up);
     }
 
-    pub fn camera(&self, player: &Player) -> Camera3D {
+    /// `distance` is how far behind the player the camera sits.
+    pub fn camera(&self, player: &Player, distance: f32) -> Camera3D {
         let along_ground = vec3(self.heading.sin(), 0.0, self.heading.cos());
         let forward = along_ground * self.tilt.cos() + Vec3::Y * self.tilt.sin();
         let level_right = along_ground.cross(Vec3::Y);
@@ -68,7 +69,8 @@ impl ChaseCamera {
         let up = level_up * self.roll.cos() + level_right * self.roll.sin();
 
         // Sitting above the bird, square to the view, puts it in the lower part of the screen.
-        let mut position = player.position - forward * CAMERA_DISTANCE + up * CAMERA_HEIGHT;
+        let height = CAMERA_HEIGHT * distance / CAMERA_DISTANCE;
+        let mut position = player.position - forward * distance + up * height;
         // Don't let the camera dip under the hills when the player skims them.
         let floor = Terrain::height(position.x, position.z) + 1.0;
         position.y = position.y.max(floor);

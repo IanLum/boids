@@ -8,6 +8,8 @@ pub struct Tuning {
     pub level_rate: f32,
     /// Furthest the bird may bank either way, in degrees.
     pub max_roll_degrees: f32,
+    /// How far behind the bird the camera sits.
+    pub camera_distance: f32,
     /// How quickly the camera catches up with the bird's turning; lower lags more.
     pub camera_stiffness: f32,
     /// Fastest the camera may turn, in degrees per second.
@@ -35,6 +37,7 @@ impl Tunable for Tuning {
         Self {
             level_rate: LEVEL_RATE,
             max_roll_degrees: MAX_ROLL_DEGREES,
+            camera_distance: CAMERA_DISTANCE,
             camera_stiffness: CAMERA_STIFFNESS,
             camera_max_speed_degrees: CAMERA_MAX_SPEED_DEGREES,
             camera_max_tilt_degrees: CAMERA_MAX_TILT_DEGREES,
@@ -50,6 +53,12 @@ impl Tunable for Tuning {
                 "max roll",
                 0.0..90.0,
                 &mut self.max_roll_degrees,
+            ),
+            (
+                "camera_distance",
+                "camera distance",
+                2.0..60.0,
+                &mut self.camera_distance,
             ),
             (
                 "camera_stiffness",

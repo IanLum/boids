@@ -39,7 +39,7 @@ async fn main() {
     let mut flock = Flock::new(player.position);
     let mut flock_params = FlockParams::defaults();
     // Starts just below the tuning panel.
-    let mut flock_panel = Panel::new("Flock", vec2(10.0, 20.0 + Panel::height_for(6)));
+    let mut flock_panel = Panel::new("Flock", vec2(10.0, 20.0 + Panel::height_for(7)));
     let mut chase_camera = ChaseCamera::new(&player, &tuning.camera_limits());
 
     loop {
@@ -65,7 +65,7 @@ async fn main() {
         flock.update(&leader, &flock_params, dt);
         terrain.update(player.position);
 
-        let camera = chase_camera.camera(&player);
+        let camera = chase_camera.camera(&player, tuning.camera_distance);
         clear_background(SKY_COLOR);
         set_camera(&camera);
         terrain.draw(&camera);

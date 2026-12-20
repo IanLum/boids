@@ -78,7 +78,8 @@ pub const GROUND_BOUNCE: f32 = 0.6;
 
 // ==== CHASE CAMERA ====
 // How far behind and above the player the camera sits, measured along and square to the
-// direction it is looking
+// direction it is looking. The distance is the starting value of the in-game slider; the
+// height grows and shrinks with it so the bird stays in the same place on screen.
 pub const CAMERA_DISTANCE: f32 = 12.3;
 pub const CAMERA_HEIGHT: f32 = 1.7;
 // How far below the bird's own pitch the camera looks, in degrees, so that more ground than
